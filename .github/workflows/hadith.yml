@@ -4,11 +4,6 @@ on:
   schedule:
     - cron: '0 2 * * *'
   workflow_dispatch:
-  push:
-    branches:
-      - post_topic.py
-    paths:
-      - '.github/workflows/hadith.yml'
 
 permissions:
   contents: read

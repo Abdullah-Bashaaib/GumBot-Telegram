@@ -15,7 +15,7 @@
 |---|---|
 | `post_topic.py` | جلب الحديث وتنسيقه وإرساله |
 | `requirements.txt` | اعتماديات Python |
-| `.github/workflows/morning_post.yml` | الجدولة والتشغيل اليدوي |
+| `.github/workflows/hadith.yml` | الجدولة والتشغيل اليدوي |
 
 ## الإعداد
 

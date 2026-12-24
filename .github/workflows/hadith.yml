@@ -1,0 +1,37 @@
+name: حديث الصباح
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - post_topic.py
+    paths:
+      - '.github/workflows/hadith.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hadith-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt
+      - name: تشغيل حديث الصباح
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHANNEL_IDS: ${{ secrets.CHANNEL_IDS }}
+          ADMIN_ID: ${{ secrets.ADMIN_ID }}
+        run: python post_topic.py hadith

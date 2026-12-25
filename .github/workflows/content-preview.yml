@@ -16,12 +16,6 @@ on:
           - weekly
         default: all
 
-  push:
-    branches:
-      - post_topic.py
-    paths:
-      - '.github/workflows/content-preview.yml'
-
 permissions:
   contents: read
 
@@ -44,5 +38,5 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           ADMIN_ID: ${{ secrets.ADMIN_ID }}
-          PREVIEW_KIND: ${{ inputs.kind || 'weekly' }}
+          PREVIEW_KIND: ${{ inputs.kind || 'all' }}
         run: python preview_content.py

@@ -30,6 +30,16 @@ class PublicationTest(unittest.TestCase):
         fixture["result"]["aya"]="3"
         with patch.object(c,"request_json",return_value=fixture):
             with self.assertRaises(ValueError):c.quran_content(FRI)
+    def test_quran_expanded_rotation(self):
+        from datetime import timedelta
+        verses = c.load_data("weekly_content.json")["verses"]
+        self.assertEqual(len(verses), 180)
+        self.assertEqual(len({(sura, aya) for sura, aya, _ in verses}), 180)
+        self.assertEqual(verses[0], [94, 5, "الشرح"])
+        self.assertEqual(verses[37], [23, 1, "المؤمنون"])
+        for i in range(len(verses)):
+            self.assertEqual(c.day_index(FRI + timedelta(days=i), verses), i)
+        self.assertEqual(c.day_index(FRI + timedelta(days=len(verses)), verses), 0)
     def test_channel_only_and_dedup(self):
         calls=[]
         def telegram(token, method, payload):

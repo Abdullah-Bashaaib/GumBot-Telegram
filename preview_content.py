@@ -1,7 +1,8 @@
 """Manual review: only the configured private Telegram admin may receive content."""
 import os
+import time
 from content import (quran_content, hadith_content, dhikr_content, friday_content,
-                     quiz_payload, telegram, message_payload, verify_delivery)
+                     quiz_payload, telegram, message_payloads, verify_delivery)
 
 
 def main():
@@ -18,16 +19,19 @@ def main():
         raise ValueError("Invalid preview kind")
     selected = list(available) if kind == "all" else (
         ["friday"] if kind == "weekly" else [] if kind == "quiz" else [kind])
-    previews = [(key, message_payload(admin_id, available[key](preview=True))) for key in selected]
+    previews = [(key, message_payloads(admin_id, available[key](preview=True))) for key in selected]
     quiz = quiz_payload(admin_id, preview=True) if kind in ("all", "weekly", "quiz") else None
 
     chat = telegram(token, "getChat", {"chat_id": admin_id})
     if chat.get("type") != "private" or chat.get("id") != admin_id:
         raise RuntimeError("ADMIN_ID is not a private Telegram chat")
-    for key, payload in previews:
-        sent = telegram(token, "sendMessage", payload)
-        verify_delivery(sent, admin_id, "private")
-        print(f"{key}: delivered to private admin with quote and source")
+    for key, payloads in previews:
+        for index, payload in enumerate(payloads):
+            if index:
+                time.sleep(1.1)
+            sent = telegram(token, "sendMessage", payload)
+            verify_delivery(sent, admin_id, "private")
+        print(f"{key}: delivered to private admin with quote and source ({len(payloads)} parts)")
     if quiz:
         sent = telegram(token, "sendPoll", quiz)
         verify_delivery(sent, admin_id, "private", quiz)

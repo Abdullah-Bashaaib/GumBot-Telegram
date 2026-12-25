@@ -1,0 +1,98 @@
+"""Send two reviewed-source previews to the configured private admin only."""
+
+import json
+import os
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+QURAN_URL = "https://quranenc.com/api/v1/translation/aya/arabic_moyassar/94/5"
+HADITH_URL = "https://hadeethenc.com/api/v1/hadeeths/one/?id=4560&language=ar"
+
+
+def request_json(url, payload=None):
+    headers = {"User-Agent": "GumBot-Telegram/1.0", "Accept": "application/json"}
+    body = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        body = json.dumps(payload).encode("utf-8")
+    try:
+        with urlopen(Request(url, data=body, headers=headers), timeout=20) as response:
+            return json.load(response)
+    except HTTPError as error:
+        # Do not log the request URL because Telegram URLs contain the bot token.
+        raise RuntimeError(f"API returned HTTP {error.code}") from None
+    except (URLError, TimeoutError, ValueError):
+        raise RuntimeError("API connection or JSON response failed") from None
+
+
+def quran_preview():
+    verse = request_json(QURAN_URL)["result"]
+    if (str(verse["sura"]), str(verse["aya"])) != ("94", "5"):
+        raise ValueError("Unexpected verse reference")
+    if not verse["arabic_text"] or not verse["translation"]:
+        raise ValueError("Missing Quran text or tafsir")
+    return (
+        "📖 آية وتفسيرها | معاينة للأدمن\n\n"
+        f'{verse["arabic_text"]}\n'
+        "سورة الشرح، الآية 5\n\n"
+        "التفسير الميسر:\n"
+        f'{verse["translation"]}\n\n'
+        "المصدر: موسوعة القرآن الكريم (QuranEnc)\n"
+        "https://quranenc.com/ar/browse/arabic_moyassar/94#5"
+    )
+
+
+def hadith_preview():
+    hadith = request_json(HADITH_URL)
+    if str(hadith["id"]) != "4560" or hadith["grade"] != "صحيح":
+        raise ValueError("Unexpected hadith or grade")
+    if not hadith["hadeeth"] or not hadith["explanation"]:
+        raise ValueError("Missing hadith text or explanation")
+    benefits = "\n".join(f"• {hint}" for hint in hadith["hints"])
+    return (
+        "📜 حديث وشرحه | معاينة للأدمن\n\n"
+        f'{hadith["hadeeth"]}\n\n'
+        f'الحكم: {hadith["grade"]} | {hadith["attribution"]}\n\n'
+        f'الشرح:\n{hadith["explanation"]}\n\n'
+        f"الفوائد:\n{benefits}\n\n"
+        f'المراجع:\n{hadith["reference"]}\n\n'
+        "المصدر: موسوعة الأحاديث النبوية (HadeethEnc)\n"
+        "https://hadeethenc.com/ar/browse/hadith/4560"
+    )
+
+
+def main():
+    token = os.environ.get("BOT_TOKEN", "")
+    admin_id = os.environ.get("ADMIN_ID", "").strip()
+    # Positive numeric Telegram IDs belong to private users, not channels.
+    if not token or not admin_id.isascii() or not admin_id.isdigit() or int(admin_id) <= 0:
+        raise ValueError("BOT_TOKEN and a private numeric ADMIN_ID are required")
+
+    # Load and validate both posts before sending either one.
+    previews = [quran_preview(), hadith_preview()]
+    if any(not post or len(post) > 4000 for post in previews):
+        raise ValueError("A preview exceeds the safe Telegram message length")
+
+    def telegram(method, payload):
+        result = request_json(f"https://api.telegram.org/bot{token}/{method}", payload)
+        if result.get("ok") is not True:
+            raise RuntimeError("Telegram rejected the request")
+        return result["result"]
+
+    chat = telegram("getChat", {"chat_id": int(admin_id)})
+    if chat.get("type") != "private" or str(chat.get("id")) != admin_id:
+        raise RuntimeError("ADMIN_ID is not the configured private Telegram chat")
+
+    for title, post in zip(("Quran preview", "Hadith preview"), previews):
+        sent = telegram("sendMessage", {
+            "chat_id": int(admin_id),
+            "text": post,
+            "link_preview_options": {"is_disabled": True},
+        })
+        if sent.get("chat", {}).get("type") != "private" or str(sent["chat"]["id"]) != admin_id:
+            raise RuntimeError("Unexpected message destination")
+        print(f"{title}: delivered to private admin")
+
+
+if __name__ == "__main__":
+    main()

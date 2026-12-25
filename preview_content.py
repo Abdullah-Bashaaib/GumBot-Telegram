@@ -69,7 +69,7 @@ def dhikr_preview():
     return (
         "📿 <b>ذِكر اليوم</b>\n<i>معاينة للأدمن</i>\n\n"
         f'<b>{escape(dhikr["title"])}</b>\n'
-        f'<b>{escape(dhikr["text"])}</b>\n\n'
+        f'<blockquote>{escape(dhikr["text"])}</blockquote>\n\n'
         f'{count}'
         "✨ <b>فَضْل الذكر</b>\n"
         f'قال رسول الله ﷺ:\n<blockquote>{escape(dhikr["virtue"])}</blockquote>\n\n'

@@ -1,0 +1,42 @@
+name: معاينة المحتوى للأدمن
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: نوع المعاينة
+        type: choice
+        options:
+          - all
+          - quran
+          - hadith
+          - dhikr
+          - friday
+          - quiz
+          - weekly
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admin-content-preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: إرسال المعاينة إلى الأدمن فقط
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          ADMIN_ID: ${{ secrets.ADMIN_ID }}
+          PREVIEW_KIND: ${{ inputs.kind || 'all' }}
+        run: python preview_content.py

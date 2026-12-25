@@ -78,6 +78,37 @@ def dhikr_preview():
     )
 
 
+def friday_preview():
+    return (
+        "🕌 <b>نفحات الجمعة</b>\n<i>معاينة للأدمن</i>\n\n"
+        "🌿 <b>الإكثار من الصلاة على النبي ﷺ</b>\n\n"
+        "قال رسول الله ﷺ في شأن يوم الجمعة:\n"
+        "<blockquote>فَأَكْثِرُوا عَلَيَّ مِنَ الصَّلَاةِ فِيهِ، فَإِنَّ صَلَاتَكُمْ مَعْرُوضَةٌ عَلَيَّ.</blockquote>\n\n"
+        "✨ اغتنم يوم الجمعة بالإكثار من الصلاة والسلام على رسول الله ﷺ.\n\n"
+        "📚 <b>التخريج:</b> سنن أبي داود (1047)، وصححه الألباني.\n"
+        '🔗 <b>المصدر:</b> <a href="https://sunnah.com/abudawud:1047">سنن أبي داود</a>'
+    )
+
+
+def quiz_payload(admin_id):
+    return {
+        "chat_id": int(admin_id),
+        "question": "🧠 اختبر معلوماتك | في أي سورة وردت البسملة في رسالة سليمان عليه السلام؟",
+        "description": "اختر الإجابة الصحيحة لتعرف الدليل. (معاينة للأدمن)",
+        "options": [
+            {"text": "سورة الكهف"},
+            {"text": "سورة النمل"},
+            {"text": "سورة القصص"},
+            {"text": "سورة مريم"},
+        ],
+        "type": "quiz",
+        "correct_option_ids": [1],
+        "is_anonymous": True,
+        "explanation": 'وردت البسملة في رسالة سليمان عليه السلام في <a href="https://quranenc.com/ar/browse/arabic_moyassar/27/30">سورة النمل، الآية 30</a>.',
+        "explanation_parse_mode": "HTML",
+    }
+
+
 def main():
     token = os.environ.get("BOT_TOKEN", "")
     admin_id = os.environ.get("ADMIN_ID", "").strip()
@@ -90,12 +121,21 @@ def main():
         "quran": ("Quran preview", quran_preview),
         "hadith": ("Hadith preview", hadith_preview),
         "dhikr": ("Dhikr preview", dhikr_preview),
+        "friday": ("Friday preview", friday_preview),
     }
     kind = os.environ.get("PREVIEW_KIND", "all")
-    if kind not in (*available, "all"):
+    if kind not in (*available, "all", "quiz", "weekly"):
         raise ValueError("Invalid preview kind")
-    selected = available.values() if kind == "all" else [available[kind]]
+    if kind == "all":
+        selected = available.values()
+    elif kind == "weekly":
+        selected = [available["friday"]]
+    elif kind == "quiz":
+        selected = []
+    else:
+        selected = [available[kind]]
     previews = [(title, build()) for title, build in selected]
+    quiz = quiz_payload(admin_id) if kind in ("all", "weekly", "quiz") else None
     if any(not post or len(post) > 4000 for _, post in previews):
         raise ValueError("A preview exceeds the safe Telegram message length")
 
@@ -123,6 +163,17 @@ def main():
         if not any(entity.get("type") == "blockquote" for entity in sent.get("entities", [])):
             raise RuntimeError("Telegram did not return the quote formatting")
         print(f"{title}: delivered to private admin with clickable source and quotation")
+
+    if quiz:
+        sent = telegram("sendPoll", quiz)
+        poll = sent.get("poll", {})
+        if sent.get("chat", {}).get("type") != "private" or str(sent["chat"]["id"]) != admin_id:
+            raise RuntimeError("Unexpected quiz destination")
+        if poll.get("type") != "quiz" or poll.get("correct_option_ids") != [1] or len(poll.get("options", [])) != 4:
+            raise RuntimeError("Unexpected quiz format")
+        if not any(entity.get("type") == "text_link" for entity in poll.get("explanation_entities", [])):
+            raise RuntimeError("Quiz explanation link missing")
+        print("Quiz preview: delivered to private admin with verified correct answer and source")
 
 
 if __name__ == "__main__":

@@ -11,10 +11,15 @@ class PublicationTest(unittest.TestCase):
     def test_schedule(self):
         self.assertEqual(p.actual_kind("morning", FRI), "friday")
         self.assertEqual(p.actual_kind("morning", SAT), "hadith")
-        self.assertEqual(p.SCHEDULE, {"45 19 * * *":"morning", "5 3 * * *":"quran",
-                                      "50 6 * * *":"dhikr", "5 10 * * 5":"quiz"})
+        self.assertEqual(p.SCHEDULE, {"45 18 * * *":"morning", "5 2 * * *":"quran",
+                                      "50 5 * * *":"dhikr", "5 9 * * 5":"quiz"})
 
     def test_intended_date_across_midnight(self):
+        # Both the new experiment and any queued previous-experiment run must keep intended dates.
+        self.assertEqual(p.scheduled_day("45 18 * * *", datetime(2026,12,25,19,0,tzinfo=timezone.utc)), SAT)
+        self.assertEqual(p.scheduled_day("5 2 * * *", datetime(2026,12,26,9,0,tzinfo=timezone.utc)), SAT)
+        self.assertEqual(p.scheduled_day("50 5 * * *", datetime(2026,12,26,14,0,tzinfo=timezone.utc)), SAT)
+        self.assertEqual(p.scheduled_day("5 9 * * 5", datetime(2026,12,26,1,0,tzinfo=timezone.utc)), FRI)
         self.assertEqual(p.scheduled_day("45 19 * * *", datetime(2026,12,25,20,0,tzinfo=timezone.utc)), SAT)
         self.assertEqual(p.scheduled_day("45 19 * * *", datetime(2026,12,26,3,0,tzinfo=timezone.utc)), SAT)
         friday = date(2027,1,1)

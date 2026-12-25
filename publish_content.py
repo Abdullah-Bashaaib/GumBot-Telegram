@@ -14,13 +14,19 @@ LEGACY_SCHEDULE = {
     "20 13 * * *": "dhikr",
     "35 16 * * 5": "quiz",
 }
-SCHEDULE = {
+PREVIOUS_EXPERIMENT = {
     "45 19 * * *": "morning",
     "5 3 * * *": "quran",
     "50 6 * * *": "dhikr",
     "5 10 * * 5": "quiz",
 }
-SCHEDULE_ADVANCE = timedelta(hours=6, minutes=30)
+SCHEDULE = {
+    "45 18 * * *": "morning",
+    "5 2 * * *": "quran",
+    "50 5 * * *": "dhikr",
+    "5 9 * * 5": "quiz",
+}
+SCHEDULE_ADVANCE = timedelta(hours=7, minutes=30)
 
 
 def scheduled_day(cron, now):
@@ -32,7 +38,8 @@ def scheduled_day(cron, now):
         slot -= timedelta(days=1)
     if weekday != "*":
         slot -= timedelta(days=(slot.weekday() - (int(weekday) - 1)) % 7)
-    advance = SCHEDULE_ADVANCE if cron in SCHEDULE else timedelta()
+    advance = (SCHEDULE_ADVANCE if cron in SCHEDULE else
+               timedelta(hours=6, minutes=30) if cron in PREVIOUS_EXPERIMENT else timedelta())
     return (slot + advance).astimezone(YEMEN).date()
 
 
@@ -131,7 +138,7 @@ def main():
         raise ValueError("--date is for dry-run only")
     now = datetime.now(YEMEN)
     cron = os.environ.get("POST_SCHEDULE", "")
-    scheduled_kind = SCHEDULE.get(cron) or LEGACY_SCHEDULE.get(cron)
+    scheduled_kind = SCHEDULE.get(cron) or PREVIOUS_EXPERIMENT.get(cron) or LEGACY_SCHEDULE.get(cron)
     day = args.date or (scheduled_day(cron, now) if scheduled_kind and not args.kind else now.date())
     kind = args.kind or scheduled_kind or os.environ.get("POST_KIND")
     if kind not in ("morning", "quran", "dhikr", "quiz", "friday", "hadith"):

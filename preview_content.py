@@ -2,6 +2,7 @@
 
 import json
 import os
+from html import escape
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -33,12 +34,11 @@ def quran_preview():
         raise ValueError("Missing Quran text or tafsir")
     return (
         "📖 آية وتفسيرها | معاينة للأدمن\n\n"
-        f'{verse["arabic_text"]}\n'
+        f'{escape(verse["arabic_text"])}\n'
         "سورة الشرح، الآية 5\n\n"
         "التفسير الميسر:\n"
-        f'{verse["translation"]}\n\n'
-        "المصدر: موسوعة القرآن الكريم (QuranEnc)\n"
-        "https://quranenc.com/ar/browse/arabic_moyassar/94#5"
+        f'{escape(verse["translation"])}\n\n'
+        'المصدر: <a href="https://quranenc.com/ar/browse/arabic_moyassar/94/5">موسوعة القرآن الكريم (QuranEnc)</a>'
     )
 
 
@@ -48,16 +48,15 @@ def hadith_preview():
         raise ValueError("Unexpected hadith or grade")
     if not hadith["hadeeth"] or not hadith["explanation"]:
         raise ValueError("Missing hadith text or explanation")
-    benefits = "\n".join(f"• {hint}" for hint in hadith["hints"])
+    benefits = "\n".join(f"• {escape(hint)}" for hint in hadith["hints"])
     return (
         "📜 حديث وشرحه | معاينة للأدمن\n\n"
-        f'{hadith["hadeeth"]}\n\n'
-        f'الحكم: {hadith["grade"]} | {hadith["attribution"]}\n\n'
-        f'الشرح:\n{hadith["explanation"]}\n\n'
+        f'{escape(hadith["hadeeth"])}\n\n'
+        f'الحكم: {escape(hadith["grade"])} | {escape(hadith["attribution"])}\n\n'
+        f'الشرح:\n{escape(hadith["explanation"])}\n\n'
         f"الفوائد:\n{benefits}\n\n"
-        f'المراجع:\n{hadith["reference"]}\n\n'
-        "المصدر: موسوعة الأحاديث النبوية (HadeethEnc)\n"
-        "https://hadeethenc.com/ar/browse/hadith/4560"
+        f'المراجع:\n{escape(hadith["reference"])}\n\n'
+        'المصدر: <a href="https://hadeethenc.com/ar/browse/hadith/4560">موسوعة الأحاديث النبوية (HadeethEnc)</a>'
     )
 
 
@@ -87,11 +86,14 @@ def main():
         sent = telegram("sendMessage", {
             "chat_id": int(admin_id),
             "text": post,
+            "parse_mode": "HTML",
             "link_preview_options": {"is_disabled": True},
         })
         if sent.get("chat", {}).get("type") != "private" or str(sent["chat"]["id"]) != admin_id:
             raise RuntimeError("Unexpected message destination")
-        print(f"{title}: delivered to private admin")
+        if not any(entity.get("type") == "text_link" for entity in sent.get("entities", [])):
+            raise RuntimeError("Telegram did not return a clickable source link")
+        print(f"{title}: delivered to private admin with clickable source")
 
 
 if __name__ == "__main__":

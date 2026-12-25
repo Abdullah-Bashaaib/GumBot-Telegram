@@ -2,11 +2,6 @@ name: معاينة المحتوى للأدمن
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - post_topic.py
-    paths:
-      - '.github/workflows/content-preview.yml'
 
 permissions:
   contents: read

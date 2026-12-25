@@ -21,25 +21,56 @@ class PublicationTest(unittest.TestCase):
         self.assertNotEqual(c.friday_content(FRI),c.friday_content(date(2027,1,1)))
         self.assertNotEqual(c.quiz_payload(-1001,FRI)["question"],
                             c.quiz_payload(-1001,date(2027,1,1))["question"])
-    def test_quran_validated_and_escaped(self):
-        fixture={"result":{"sura":"94","aya":"5","arabic_text":"A&B","translation":"<text>","footnotes":""}}
-        with patch.object(c,"request_json",return_value=fixture):
-            msg=c.quran_content(FRI)
-            self.assertIn("A&amp;B",msg);self.assertIn("&lt;text&gt;",msg)
-            self.assertIn("/94/5",msg)
-        fixture["result"]["aya"]="3"
-        with patch.object(c,"request_json",return_value=fixture):
-            with self.assertRaises(ValueError):c.quran_content(FRI)
-    def test_quran_expanded_rotation(self):
+    def test_quran_coverage_and_rotation(self):
         from datetime import timedelta
-        verses = c.load_data("weekly_content.json")["verses"]
-        self.assertEqual(len(verses), 180)
-        self.assertEqual(len({(sura, aya) for sura, aya, _ in verses}), 180)
-        self.assertEqual(verses[0], [94, 5, "الشرح"])
-        self.assertEqual(verses[37], [23, 1, "المؤمنون"])
-        for i in range(len(verses)):
-            self.assertEqual(c.day_index(FRI + timedelta(days=i), verses), i)
-        self.assertEqual(c.day_index(FRI + timedelta(days=len(verses)), verses), 0)
+        data = c.load_data("quran_sections.json")
+        sections = data["sections"]
+        flattened = [(s, a) for s, first, last, _ in sections for a in range(first, last+1)]
+        expected = [(s, a) for s, count in enumerate(data["verse_counts"], 1) for a in range(1,count+1)]
+        self.assertEqual(len(sections),556)
+        self.assertEqual(len(flattened),6236)
+        self.assertEqual(flattened,expected)
+        self.assertEqual(len(set(flattened)),6236)
+        self.assertEqual(sections[0],[1,1,7,"الفاتحة"])
+        self.assertEqual(sections[-1],[114,1,6,"الناس"])
+        self.assertEqual(c.day_index(FRI + timedelta(days=556), sections),0)
+
+    def test_quran_validated_and_escaped(self):
+        rows=[{"sura":"1","aya":str(i),"arabic_text":"A&B","translation":"<text>","footnotes":""} for i in range(1,8)]
+        with patch.object(c,"request_json",return_value={"result":rows}):
+            posts=c.quran_content(FRI)
+            self.assertEqual(len(posts),1)
+            self.assertEqual(posts[0].count("A&amp;B"),7)
+            self.assertEqual(posts[0].count("&lt;text&gt;"),7)
+            self.assertIn("/1/1",posts[0])
+        with patch.object(c,"request_json",return_value={"result":rows[:-1]}):
+            with self.assertRaises(ValueError): c.quran_content(FRI)
+
+    def test_quran_long_section_preserves_all_verses(self):
+        rows=[{"sura":"1","aya":str(i),"arabic_text":f"verse-{i}-"+"x"*400,"translation":f"tafsir-{i}-"+"y"*700,"footnotes":"footnote-"+str(i)} for i in range(1,8)]
+        with patch.object(c,"request_json",return_value={"result":rows}):
+            posts=c.quran_content(FRI)
+        self.assertGreater(len(posts),1)
+        self.assertTrue(all(len(p)<=4000 for p in posts))
+        combined="".join(posts)
+        for i in range(1,8):
+            for prefix in ("verse","tafsir","footnote"):
+                self.assertEqual(combined.count(f"{prefix}-{i}"),1)
+
+    def test_quran_multipart_send_and_partial_failure(self):
+        post=["<blockquote>first</blockquote>","<blockquote>second</blockquote>"]
+        sent=[]
+        def fake(token,method,payload):
+            if method=="getChat": return {"id":-100123,"type":"channel"}
+            if method=="sendMessage":
+                sent.append(payload["text"])
+                if len(sent)==2: raise RuntimeError("ambiguous second delivery")
+                return {"date":1800000000,"chat":{"id":-100123,"type":"channel"},"entities":[{"type":"blockquote"},{"type":"text_link"}]}
+            raise AssertionError(method)
+        with patch.object(p,"telegram",fake),patch.object(p,"content_for",return_value=post),patch.object(p.time,"sleep"):
+            with self.assertRaises(RuntimeError):p.publish("quran",FRI,"fake","@test")
+        self.assertEqual(sent,post)
+
     def test_channel_only_and_dedup(self):
         calls=[]
         def telegram(token, method, payload):

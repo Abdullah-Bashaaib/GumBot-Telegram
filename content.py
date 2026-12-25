@@ -8,7 +8,7 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).parent
 EPOCH = date(2026, 12, 25)
-QURAN_API = "https://quranenc.com/api/v1/translation/aya/arabic_moyassar"
+QURAN_API = "https://quranenc.com/api/v1/translation/sura/arabic_moyassar"
 HADITH_API = "https://hadeethenc.com/api/v1"
 ALLOWED_GRADES = {"صحيح", "حسن", "صحيح لغيره", "حسن لغيره", "حسن صحيح"}
 
@@ -50,24 +50,61 @@ def day_index(day, entries, weekly=False):
     return (offset // 7 if weekly else offset) % len(entries)
 
 
-def quran_content(day=None, preview=False):
-    entries = load_data("weekly_content.json")["verses"]
-    sura, aya, name = entries[0 if day is None else day_index(day, entries)]
-    verse = request_json(f"{QURAN_API}/{sura}/{aya}")["result"]
-    if (str(verse["sura"]), str(verse["aya"])) != (str(sura), str(aya)):
-        raise ValueError("Unexpected verse reference")
-    if not verse["arabic_text"] or not verse["translation"]:
-        raise ValueError("Missing Quran text or tafsir")
-    notes = verse.get("footnotes")
-    footnotes = f'\n\n<b>حاشية التفسير</b>\n{escape(notes)}' if notes else ""
+def render_quran_part(sura, name, start, end, rows, part, total, preview):
+    first, last = rows[0]["aya"], rows[-1]["aya"]
+    label = f"سورة {escape(name)} • الآيات {start}–{end}"
+    if total > 1:
+        label += f" • الجزء {part}/{total} (الآيات {first}–{last})"
+    quote = "\n".join(f'{escape(row["arabic_text"])} ﴿{row["aya"]}﴾' for row in rows)
+    explanations = []
+    for row in rows:
+        notes = row.get("footnotes")
+        explanation = f'<b>الآية {row["aya"]}</b>\n{escape(row["translation"])}'
+        if notes:
+            explanation += f"\n<b>حاشية التفسير</b>\n{escape(notes)}"
+        explanations.append(explanation)
     return (
-        title("📖 <b>آية وتفسيرها</b>", preview)
-        + f'<blockquote>{escape(verse["arabic_text"])}</blockquote>\n'
-        + f"<i>سورة {escape(name)} • الآية {aya}</i>\n\n"
+        title("📖 <b>آيات وتفسيرها</b>", preview)
+        + f"<i>{label}</i>\n\n<blockquote>{quote}</blockquote>\n\n"
         + "🌿 <b>التفسير الميسر</b>\n"
-        + escape(verse["translation"]) + footnotes + "\n\n"
-        + f'🔗 <b>المصدر:</b> <a href="https://quranenc.com/ar/browse/arabic_moyassar/{sura}/{aya}">موسوعة القرآن الكريم (QuranEnc)</a>'
+        + "\n\n".join(explanations)
+        + f'\n\n🔗 <b>المصدر:</b> <a href="https://quranenc.com/ar/browse/arabic_moyassar/{sura}/{first}">موسوعة القرآن الكريم (QuranEnc)</a>'
     )
+
+
+def quran_content(day=None, preview=False):
+    sections = load_data("quran_sections.json")["sections"]
+    sura, start, end, name = sections[0 if day is None else day_index(day, sections)]
+    rows = request_json(f"{QURAN_API}/{sura}")["result"]
+    selected = [row for row in rows if start <= int(row["aya"]) <= end]
+    expected = [(sura, aya) for aya in range(start, end + 1)]
+    if [(int(row["sura"]), int(row["aya"])) for row in selected] != expected:
+        raise ValueError("Missing, duplicate or unexpected Quran verse reference")
+    if not all(row.get("arabic_text") and row.get("translation") for row in selected):
+        raise ValueError("Missing Quran text or tafsir")
+
+    # Preserve the complete ruku. Split only at verse boundaries if Telegram
+    # cannot carry the section in one message; all parts are sent in one slot.
+    parts, current = [], []
+    for row in selected:
+        candidate = current + [row]
+        if len(render_quran_part(sura, name, start, end, candidate, 999, 999, preview)) > 4000:
+            if not current:
+                raise ValueError("A complete verse and tafsir exceed safe Telegram length")
+            parts.append(current)
+            current = [row]
+        else:
+            current = candidate
+    if current:
+        parts.append(current)
+    posts = [
+        render_quran_part(sura, name, start, end, batch, index, len(parts), preview)
+        for index, batch in enumerate(parts, 1)
+    ]
+    # Validate every message before returning any part to the publisher.
+    for post in posts:
+        message_payload(0, post)
+    return posts
 
 
 def fetch_hadith(hadith_id):
@@ -169,6 +206,13 @@ def message_payload(chat_id, post):
         raise ValueError("Content exceeds safe Telegram length")
     return {"chat_id": chat_id, "text": post, "parse_mode": "HTML",
             "link_preview_options": {"is_disabled": True}}
+
+
+def message_payloads(chat_id, post):
+    posts = [post] if isinstance(post, str) else post
+    if not isinstance(posts, list) or not posts:
+        raise ValueError("Empty message list")
+    return [message_payload(chat_id, message) for message in posts]
 
 
 def verify_delivery(sent, chat_id, chat_type, quiz=None):

@@ -1,9 +1,10 @@
 """Publish one approved content slot to the configured Telegram channels."""
 import argparse
 import os
+import time
 from datetime import datetime, date, timedelta, timezone
 from content import (quran_content, hadith_content, dhikr_content, friday_content,
-                     quiz_payload, telegram, message_payload, verify_delivery)
+                     quiz_payload, telegram, message_payloads, verify_delivery)
 
 YEMEN = timezone(timedelta(hours=3))
 SCHEDULE = {
@@ -53,8 +54,8 @@ def notify_admin(token, text):
 
 def publish(kind, day, token, raw_ids):
     post = content_for(kind, day)
-    if isinstance(post, str):
-        message_payload(0, post)  # validate length before any channel writes
+    if kind != "quiz":
+        message_payloads(0, post)  # validate all parts before any channel writes
     destinations = []
     for configured in channel_ids(raw_ids):
         key = int(configured) if configured.startswith("-") else configured
@@ -67,21 +68,33 @@ def publish(kind, day, token, raw_ids):
 
     successful, failed = 0, 0
     for channel in destinations:
+        delivered_parts = 0
         try:
             if kind == "quiz":
                 payload = {**post, "chat_id": channel}
                 sent = telegram(token, "sendPoll", payload)
                 verify_delivery(sent, channel, "channel", payload)
             else:
-                sent = telegram(token, "sendMessage", message_payload(channel, post))
-                verify_delivery(sent, channel, "channel")
+                payloads = message_payloads(channel, post)
+                first_sent = None
+                for index, payload in enumerate(payloads):
+                    if index:
+                        time.sleep(1.1)
+                    sent = telegram(token, "sendMessage", payload)
+                    verify_delivery(sent, channel, "channel")
+                    delivered_parts += 1
+                    if first_sent is None:
+                        first_sent = sent
+                sent = first_sent
+                if len(payloads) > 1:
+                    print(f"Verified all {len(payloads)} related message parts")
             published_at = datetime.fromtimestamp(sent["date"], timezone.utc).astimezone(YEMEN)
             successful += 1
             print(f"Published {kind} to a channel at {published_at.isoformat()}")
         except (RuntimeError, ValueError, KeyError):
             # Delivery may be ambiguous after a network error; never auto-resend.
             failed += 1
-            print(f"Failed or unverified delivery for {kind}; inspect before retrying")
+            print(f"Failed or unverified delivery for {kind}; verified parts: {delivered_parts}; inspect before retrying")
     print(f"Publication result: {successful} successful, {failed} failed")
     if failed:
         raise RuntimeError(f"Publication incomplete: {successful} successful, {failed} failed")
@@ -102,8 +115,8 @@ def main():
     kind = actual_kind(kind, day)
     if args.dry_run:
         post = content_for(kind, day)
-        if isinstance(post, str):
-            message_payload(0, post)
+        if kind != "quiz":
+            message_payloads(0, post)
         print(f"Dry run: {kind} content built for {day.isoformat()}; no messages sent")
         return
 

@@ -33,12 +33,12 @@ def quran_preview():
     if not verse["arabic_text"] or not verse["translation"]:
         raise ValueError("Missing Quran text or tafsir")
     return (
-        "📖 آية وتفسيرها | معاينة للأدمن\n\n"
-        f'{escape(verse["arabic_text"])}\n'
-        "سورة الشرح، الآية 5\n\n"
-        "التفسير الميسر:\n"
+        "📖 <b>آية وتفسيرها</b>\n<i>معاينة للأدمن</i>\n\n"
+        f'<blockquote>{escape(verse["arabic_text"])}</blockquote>\n'
+        "<i>سورة الشرح • الآية 5</i>\n\n"
+        "🌿 <b>التفسير الميسر</b>\n"
         f'{escape(verse["translation"])}\n\n'
-        'المصدر: <a href="https://quranenc.com/ar/browse/arabic_moyassar/94/5">موسوعة القرآن الكريم (QuranEnc)</a>'
+        '🔗 <b>المصدر:</b> <a href="https://quranenc.com/ar/browse/arabic_moyassar/94/5">موسوعة القرآن الكريم (QuranEnc)</a>'
     )
 
 
@@ -50,13 +50,13 @@ def hadith_preview():
         raise ValueError("Missing hadith text or explanation")
     benefits = "\n".join(f"• {escape(hint)}" for hint in hadith["hints"])
     return (
-        "📜 حديث وشرحه | معاينة للأدمن\n\n"
-        f'{escape(hadith["hadeeth"])}\n\n'
-        f'الحكم: {escape(hadith["grade"])} | {escape(hadith["attribution"])}\n\n'
-        f'الشرح:\n{escape(hadith["explanation"])}\n\n'
-        f"الفوائد:\n{benefits}\n\n"
-        f'المراجع:\n{escape(hadith["reference"])}\n\n'
-        'المصدر: <a href="https://hadeethenc.com/ar/browse/hadith/4560">موسوعة الأحاديث النبوية (HadeethEnc)</a>'
+        "📜 <b>حديث وشرحه</b>\n<i>معاينة للأدمن</i>\n\n"
+        f'<blockquote>{escape(hadith["hadeeth"])}</blockquote>\n\n'
+        f'✅ <b>الحكم:</b> {escape(hadith["grade"])}  •  {escape(hadith["attribution"])}\n\n'
+        f'🌿 <b>شرح الحديث</b>\n{escape(hadith["explanation"])}\n\n'
+        f"✨ <b>من فوائد الحديث</b>\n{benefits}\n\n"
+        f'📚 <b>التخريج والمراجع</b>\n<blockquote expandable>{escape(hadith["reference"])}</blockquote>\n\n'
+        '🔗 <b>المصدر:</b> <a href="https://hadeethenc.com/ar/browse/hadith/4560">موسوعة الأحاديث النبوية (HadeethEnc)</a>'
     )
 
 
@@ -93,7 +93,9 @@ def main():
             raise RuntimeError("Unexpected message destination")
         if not any(entity.get("type") == "text_link" for entity in sent.get("entities", [])):
             raise RuntimeError("Telegram did not return a clickable source link")
-        print(f"{title}: delivered to private admin with clickable source")
+        if not any(entity.get("type") == "blockquote" for entity in sent.get("entities", [])):
+            raise RuntimeError("Telegram did not return the quote formatting")
+        print(f"{title}: delivered to private admin with clickable source and quotation")
 
 
 if __name__ == "__main__":

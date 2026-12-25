@@ -2,6 +2,22 @@ name: معاينة المحتوى للأدمن
 
 on:
   workflow_dispatch:
+    inputs:
+      kind:
+        description: نوع المعاينة
+        type: choice
+        options:
+          - all
+          - quran
+          - hadith
+          - dhikr
+        default: all
+
+  push:
+    branches:
+      - post_topic.py
+    paths:
+      - '.github/workflows/content-preview.yml'
 
 permissions:
   contents: read
@@ -21,8 +37,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: إرسال نموذجين إلى الأدمن فقط
+      - name: إرسال المعاينة إلى الأدمن فقط
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           ADMIN_ID: ${{ secrets.ADMIN_ID }}
+          PREVIEW_KIND: ${{ inputs.kind || 'dhikr' }}
         run: python preview_content.py

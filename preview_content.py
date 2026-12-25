@@ -1,8 +1,9 @@
-"""Send two reviewed-source previews to the configured private admin only."""
+"""Send reviewed-source previews to the configured private admin only."""
 
 import json
 import os
 from html import escape
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -60,6 +61,23 @@ def hadith_preview():
     )
 
 
+def dhikr_preview():
+    with (Path(__file__).parent / "adhkar.json").open(encoding="utf-8") as file:
+        entries = json.load(file)
+    dhikr = entries[0]
+    count = f'🔢 <b>العدد:</b> {escape(dhikr["count"])}\n\n' if dhikr["count"] else ""
+    return (
+        "📿 <b>ذِكر اليوم</b>\n<i>معاينة للأدمن</i>\n\n"
+        f'<b>{escape(dhikr["title"])}</b>\n'
+        f'<blockquote>{escape(dhikr["text"])}</blockquote>\n\n'
+        f'{count}'
+        "✨ <b>فَضْل الذكر</b>\n"
+        f'قال رسول الله ﷺ:\n<blockquote>{escape(dhikr["virtue"])}</blockquote>\n\n'
+        f'📚 <b>التخريج:</b> {escape(dhikr["reference"])}\n'
+        f'🔗 <b>المصدر:</b> <a href="{escape(dhikr["url"])}">{escape(dhikr["source"])}</a>'
+    )
+
+
 def main():
     token = os.environ.get("BOT_TOKEN", "")
     admin_id = os.environ.get("ADMIN_ID", "").strip()
@@ -67,9 +85,18 @@ def main():
     if not token or not admin_id.isascii() or not admin_id.isdigit() or int(admin_id) <= 0:
         raise ValueError("BOT_TOKEN and a private numeric ADMIN_ID are required")
 
-    # Load and validate both posts before sending either one.
-    previews = [quran_preview(), hadith_preview()]
-    if any(not post or len(post) > 4000 for post in previews):
+    # Load and validate all selected previews before sending any of them.
+    available = {
+        "quran": ("Quran preview", quran_preview),
+        "hadith": ("Hadith preview", hadith_preview),
+        "dhikr": ("Dhikr preview", dhikr_preview),
+    }
+    kind = os.environ.get("PREVIEW_KIND", "all")
+    if kind not in (*available, "all"):
+        raise ValueError("Invalid preview kind")
+    selected = available.values() if kind == "all" else [available[kind]]
+    previews = [(title, build()) for title, build in selected]
+    if any(not post or len(post) > 4000 for _, post in previews):
         raise ValueError("A preview exceeds the safe Telegram message length")
 
     def telegram(method, payload):
@@ -82,7 +109,7 @@ def main():
     if chat.get("type") != "private" or str(chat.get("id")) != admin_id:
         raise RuntimeError("ADMIN_ID is not the configured private Telegram chat")
 
-    for title, post in zip(("Quran preview", "Hadith preview"), previews):
+    for title, post in previews:
         sent = telegram("sendMessage", {
             "chat_id": int(admin_id),
             "text": post,

@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 import content as c
 import publish_content as p
 
@@ -11,8 +11,20 @@ class PublicationTest(unittest.TestCase):
     def test_schedule(self):
         self.assertEqual(p.actual_kind("morning", FRI), "friday")
         self.assertEqual(p.actual_kind("morning", SAT), "hadith")
-        self.assertEqual(p.SCHEDULE, {"15 2 * * *":"morning", "35 9 * * *":"quran",
-                                      "20 13 * * *":"dhikr", "35 16 * * 5":"quiz"})
+        self.assertEqual(p.SCHEDULE, {"45 19 * * *":"morning", "5 3 * * *":"quran",
+                                      "50 6 * * *":"dhikr", "5 10 * * 5":"quiz"})
+
+    def test_intended_date_across_midnight(self):
+        self.assertEqual(p.scheduled_day("45 19 * * *", datetime(2026,12,25,20,0,tzinfo=timezone.utc)), SAT)
+        self.assertEqual(p.scheduled_day("45 19 * * *", datetime(2026,12,26,3,0,tzinfo=timezone.utc)), SAT)
+        friday = date(2027,1,1)
+        target = p.scheduled_day("45 19 * * *", datetime(2026,12,31,20,0,tzinfo=timezone.utc))
+        self.assertEqual(target, friday)
+        self.assertEqual(p.actual_kind("morning", target), "friday")
+        self.assertEqual(p.scheduled_day("5 10 * * 5", datetime(2026,12,26,1,0,tzinfo=timezone.utc)), FRI)
+        self.assertEqual(p.scheduled_day("35 16 * * 5", datetime(2026,12,26,1,0,tzinfo=timezone.utc)), FRI)
+        self.assertEqual(p.scheduled_day("5 3 * * *", datetime(2026,12,26,9,0,tzinfo=timezone.utc)), SAT)
+        self.assertEqual(p.scheduled_day("50 6 * * *", datetime(2026,12,26,14,0,tzinfo=timezone.utc)), SAT)
     def test_local_rotation_and_preview_label(self):
         self.assertNotEqual(c.dhikr_content(FRI),c.dhikr_content(SAT))
         self.assertIn("معاينة للأدمن",c.dhikr_content(preview=True))

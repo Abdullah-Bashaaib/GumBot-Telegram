@@ -7,12 +7,33 @@ from content import (quran_content, hadith_content, dhikr_content, friday_conten
                      quiz_payload, telegram, message_payloads, verify_delivery)
 
 YEMEN = timezone(timedelta(hours=3))
-SCHEDULE = {
+# Keep the previous cron keys for old, delayed scheduled events.
+LEGACY_SCHEDULE = {
     "15 2 * * *": "morning",
     "35 9 * * *": "quran",
     "20 13 * * *": "dhikr",
     "35 16 * * 5": "quiz",
 }
+SCHEDULE = {
+    "45 19 * * *": "morning",
+    "5 3 * * *": "quran",
+    "50 6 * * *": "dhikr",
+    "5 10 * * 5": "quiz",
+}
+SCHEDULE_ADVANCE = timedelta(hours=6, minutes=30)
+
+
+def scheduled_day(cron, now):
+    """Use the intended slot date, including the previous-evening morning trigger."""
+    utc_now = now.astimezone(timezone.utc)
+    minute, hour, _, _, weekday = cron.split()
+    slot = utc_now.replace(hour=int(hour), minute=int(minute), second=0, microsecond=0)
+    if slot > utc_now:
+        slot -= timedelta(days=1)
+    if weekday != "*":
+        slot -= timedelta(days=(slot.weekday() - (int(weekday) - 1)) % 7)
+    advance = SCHEDULE_ADVANCE if cron in SCHEDULE else timedelta()
+    return (slot + advance).astimezone(YEMEN).date()
 
 
 def actual_kind(kind, day):
@@ -108,11 +129,16 @@ def main():
     args = parser.parse_args()
     if args.date and not args.dry_run:
         raise ValueError("--date is for dry-run only")
-    day = args.date or datetime.now(YEMEN).date()
-    kind = args.kind or SCHEDULE.get(os.environ.get("POST_SCHEDULE", "")) or os.environ.get("POST_KIND")
+    now = datetime.now(YEMEN)
+    cron = os.environ.get("POST_SCHEDULE", "")
+    scheduled_kind = SCHEDULE.get(cron) or LEGACY_SCHEDULE.get(cron)
+    day = args.date or (scheduled_day(cron, now) if scheduled_kind and not args.kind else now.date())
+    kind = args.kind or scheduled_kind or os.environ.get("POST_KIND")
     if kind not in ("morning", "quran", "dhikr", "quiz", "friday", "hadith"):
         raise ValueError("No valid publication slot selected")
     kind = actual_kind(kind, day)
+    if scheduled_kind and not args.kind:
+        print(f"Scheduled slot: {cron} | intended content date: {day.isoformat()} | kind: {kind}")
     if args.dry_run:
         post = content_for(kind, day)
         if kind != "quiz":

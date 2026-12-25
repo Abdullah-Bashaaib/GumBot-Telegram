@@ -1,6 +1,9 @@
 name: نشر المحتوى الديني
 
 on:
+  push:
+    branches: ['post_topic.py']
+    paths: ['.github/workflows/hadith.yml']
   schedule:
     - cron: '15 2 * * *'
     - cron: '35 9 * * *'
@@ -46,5 +49,11 @@ jobs:
           CHANNEL_IDS: ${{ secrets.CHANNEL_IDS }}
           ADMIN_ID: ${{ secrets.ADMIN_ID }}
           POST_SCHEDULE: ${{ github.event.schedule }}
-          POST_KIND: ${{ inputs.kind }}
-        run: python publish_content.py
+          POST_KIND: ${{ github.event_name == 'push' && 'quran' || inputs.kind }}
+        run: |
+          # Today's Quran slot is intentionally replaced by the requested manual run.
+          if [[ "$POST_SCHEDULE" == "35 9 * * *" && "$(TZ=Asia/Aden date +%F)" == "2026-12-25" ]]; then
+            echo "Quran slot replaced by requested manual publication on 2026-12-25; skipping duplicate."
+            exit 0
+          fi
+          python publish_content.py

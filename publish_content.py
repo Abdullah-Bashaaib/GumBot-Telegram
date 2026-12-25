@@ -1,0 +1,126 @@
+"""Publish one approved content slot to the configured Telegram channels."""
+import argparse
+import os
+from datetime import datetime, date, timedelta, timezone
+from content import (quran_content, hadith_content, dhikr_content, friday_content,
+                     quiz_payload, telegram, message_payload, verify_delivery)
+
+YEMEN = timezone(timedelta(hours=3))
+SCHEDULE = {
+    "15 2 * * *": "morning",
+    "35 9 * * *": "quran",
+    "20 13 * * *": "dhikr",
+    "35 16 * * 5": "quiz",
+}
+
+
+def actual_kind(kind, day):
+    if kind == "morning":
+        return "friday" if day.weekday() == 4 else "hadith"
+    return kind
+
+
+def content_for(kind, day):
+    builders = {"hadith": hadith_content, "quran": quran_content,
+                "dhikr": dhikr_content, "friday": friday_content}
+    if kind == "quiz":
+        return quiz_payload(0, day)
+    return builders[kind](day)
+
+
+def channel_ids(raw):
+    ids = list(dict.fromkeys(value.strip() for value in raw.split(",") if value.strip()))
+    if not ids:
+        raise ValueError("CHANNEL_IDS is empty")
+    # Only explicitly configured channel usernames or negative Telegram IDs.
+    if not all((v.startswith("-") and v[1:].isascii() and v[1:].isdigit())
+               or (v.startswith("@") and len(v) > 1) for v in ids):
+        raise ValueError("CHANNEL_IDS must contain channel IDs or usernames")
+    return ids
+
+
+def notify_admin(token, text):
+    admin_id = os.environ.get("ADMIN_ID", "").strip()
+    if not admin_id.isascii() or not admin_id.isdigit() or int(admin_id) <= 0:
+        return
+    try:
+        chat = telegram(token, "getChat", {"chat_id": int(admin_id)})
+        if chat.get("type") == "private" and chat.get("id") == int(admin_id):
+            telegram(token, "sendMessage", {"chat_id": int(admin_id), "text": text})
+    except RuntimeError:
+        print("Admin error notification could not be delivered")
+
+
+def publish(kind, day, token, raw_ids):
+    post = content_for(kind, day)
+    if isinstance(post, str):
+        message_payload(0, post)  # validate length before any channel writes
+    destinations = []
+    for configured in channel_ids(raw_ids):
+        key = int(configured) if configured.startswith("-") else configured
+        chat = telegram(token, "getChat", {"chat_id": key})
+        if chat.get("type") != "channel":
+            raise RuntimeError("Configured destination is not a Telegram channel")
+        channel = chat["id"]
+        if channel not in destinations:
+            destinations.append(channel)
+
+    successful, failed = 0, 0
+    for channel in destinations:
+        try:
+            if kind == "quiz":
+                payload = {**post, "chat_id": channel}
+                sent = telegram(token, "sendPoll", payload)
+                verify_delivery(sent, channel, "channel", payload)
+            else:
+                sent = telegram(token, "sendMessage", message_payload(channel, post))
+                verify_delivery(sent, channel, "channel")
+            published_at = datetime.fromtimestamp(sent["date"], timezone.utc).astimezone(YEMEN)
+            successful += 1
+            print(f"Published {kind} to a channel at {published_at.isoformat()}")
+        except (RuntimeError, ValueError, KeyError):
+            # Delivery may be ambiguous after a network error; never auto-resend.
+            failed += 1
+            print(f"Failed or unverified delivery for {kind}; inspect before retrying")
+    print(f"Publication result: {successful} successful, {failed} failed")
+    if failed:
+        raise RuntimeError(f"Publication incomplete: {successful} successful, {failed} failed")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dry-run", action="store_true", help="Build content without Telegram credentials or sends")
+    parser.add_argument("--kind", choices=["morning", "quran", "dhikr", "quiz", "friday", "hadith"])
+    parser.add_argument("--date", type=date.fromisoformat, help="Test content for a date; dry run only")
+    args = parser.parse_args()
+    if args.date and not args.dry_run:
+        raise ValueError("--date is for dry-run only")
+    day = args.date or datetime.now(YEMEN).date()
+    kind = args.kind or SCHEDULE.get(os.environ.get("POST_SCHEDULE", "")) or os.environ.get("POST_KIND")
+    if kind not in ("morning", "quran", "dhikr", "quiz", "friday", "hadith"):
+        raise ValueError("No valid publication slot selected")
+    kind = actual_kind(kind, day)
+    if args.dry_run:
+        post = content_for(kind, day)
+        if isinstance(post, str):
+            message_payload(0, post)
+        print(f"Dry run: {kind} content built for {day.isoformat()}; no messages sent")
+        return
+
+    # A GitHub rerun may duplicate delivery. Review failed sends before using a new manual dispatch.
+    if os.environ.get("GITHUB_RUN_ATTEMPT", "1") != "1":
+        raise RuntimeError("Do not rerun channel posting automatically; review the first attempt")
+    token = os.environ.get("BOT_TOKEN", "")
+    if not token:
+        raise ValueError("BOT_TOKEN is not configured")
+    try:
+        publish(kind, day, token, os.environ.get("CHANNEL_IDS", ""))
+    except (ValueError, RuntimeError, KeyError) as error:
+        run = os.environ.get("GITHUB_RUN_ID", "")
+        run_url = f"https://github.com/Abdullah-Bashaaib/GumBot-Telegram/actions/runs/{run}" if run.isdigit() else ""
+        notify_admin(token, f"⚠️ تعثر نشر {kind}. راجع سجل التشغيل قبل إعادة النشر.\n{run_url}")
+        raise RuntimeError(f"{kind} publication failed: {type(error).__name__}; see safe diagnostics") from None
+
+
+if __name__ == "__main__":
+    main()

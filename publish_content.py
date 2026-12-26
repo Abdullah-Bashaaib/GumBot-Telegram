@@ -18,12 +18,16 @@ LEGACY_SCHEDULE = {
     "50 6 * * *": "dhikr",
     "5 10 * * 5": "quiz",
     "45 18 * * *": "morning",
-}
-SCHEDULE = {
     "45 17 * * *": "morning",
     "5 2 * * *": "quran",
     "50 5 * * *": "dhikr",
     "5 9 * * 5": "quiz",
+}
+SCHEDULE = {
+    "15 18 * * *": "morning",
+    "35 1 * * *": "quran",
+    "20 5 * * *": "dhikr",
+    "35 8 * * 5": "quiz",
 }
 SCHEDULE_ADVANCE_MINUTES = {
     "15 2 * * *": 0,
@@ -39,6 +43,10 @@ SCHEDULE_ADVANCE_MINUTES = {
     "5 2 * * *": 450,
     "50 5 * * *": 450,
     "5 9 * * 5": 450,
+    "15 18 * * *": 480,
+    "35 1 * * *": 480,
+    "20 5 * * *": 480,
+    "35 8 * * 5": 480,
 }
 
 

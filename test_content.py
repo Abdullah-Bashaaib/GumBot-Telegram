@@ -11,8 +11,8 @@ class PublicationTest(unittest.TestCase):
     def test_schedule(self):
         self.assertEqual(p.actual_kind("morning", FRI), "friday")
         self.assertEqual(p.actual_kind("morning", SAT), "hadith")
-        self.assertEqual(p.SCHEDULE, {"45 17 * * *":"morning", "5 2 * * *":"quran",
-                                      "50 5 * * *":"dhikr", "5 9 * * 5":"quiz"})
+        self.assertEqual(p.SCHEDULE, {"15 18 * * *":"morning", "35 1 * * *":"quran",
+                                      "20 5 * * *":"dhikr", "35 8 * * 5":"quiz"})
 
     def test_per_schedule_advance(self):
         self.assertEqual(set(p.SCHEDULE_ADVANCE_MINUTES), set(p.SCHEDULE) | set(p.LEGACY_SCHEDULE))
@@ -26,6 +26,18 @@ class PublicationTest(unittest.TestCase):
         friday = p.scheduled_day("45 17 * * *", datetime(2026,12,31,18,0,tzinfo=timezone.utc))
         self.assertEqual(friday, date(2027,1,1))
         self.assertEqual(p.actual_kind("morning", friday), "friday")
+
+    def test_eight_hour_schedule(self):
+        self.assertTrue(all(p.SCHEDULE_ADVANCE_MINUTES[cron] == 480 for cron in p.SCHEDULE))
+        checks = [
+            ("15 18 * * *", datetime(2026,12,26,18,15,tzinfo=timezone.utc), date(2026,12,27)),
+            ("15 18 * * *", datetime(2026,12,31,18,15,tzinfo=timezone.utc), date(2027,1,1)),
+            ("35 1 * * *", datetime(2026,12,27,1,35,tzinfo=timezone.utc), date(2026,12,27)),
+            ("20 5 * * *", datetime(2026,12,27,5,20,tzinfo=timezone.utc), date(2026,12,27)),
+            ("35 8 * * 5", datetime(2027,1,1,8,35,tzinfo=timezone.utc), date(2027,1,1)),
+        ]
+        for cron, now, expected in checks:
+            self.assertEqual(p.scheduled_day(cron, now), expected)
 
     def test_intended_date_across_midnight(self):
         # Both the new experiment and any queued previous-experiment run must keep intended dates.

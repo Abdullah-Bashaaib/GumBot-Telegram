@@ -118,6 +118,7 @@ class PublicationTest(unittest.TestCase):
         def telegram(token, method, payload):
             calls.append((method,payload))
             if method=="getChat": return {"id":-100123,"type":"channel"}
+            if method=="sendSticker": return {"chat":{"id":-100123,"type":"channel"},"sticker":{"file_id":"fake"}}
             if method=="sendMessage": return {"date":1800000000,"chat":{"id":-100123,"type":"channel"},
                                 "entities":[{"type":"blockquote"},{"type":"text_link"}]}
             raise AssertionError(method)
@@ -125,6 +126,8 @@ class PublicationTest(unittest.TestCase):
             p.publish("dhikr",FRI,"fake","@test,-100123,@test")
         sends=[x for method,x in calls if method=="sendMessage"]
         self.assertEqual(len(sends),1);self.assertEqual(sends[0]["chat_id"],-100123)
+        self.assertEqual([m for m,_ in calls if m.startswith("send")],["sendMessage","sendSticker"])
+        self.assertEqual(calls[-1][1],{"chat_id":-100123,"sticker":p.STICKER_FILE_ID})
     def test_reject_private_before_sends(self):
         with patch.object(p,"telegram",return_value={"type":"private","id":1}) as call, patch.object(p,"content_for",return_value="message"):
             with self.assertRaises(RuntimeError):p.publish("dhikr",FRI,"fake","@test")
@@ -141,11 +144,37 @@ class PublicationTest(unittest.TestCase):
         def telegram(token,method,payload):
             calls.append((method,payload))
             if method=="getChat":return {"type":"channel","id":-1001}
+            if method=="sendSticker":return {"chat":{"type":"channel","id":-1001},"sticker":{"file_id":"fake"}}
             return {"date":1800000000,"chat":{"type":"channel","id":-1001},
                     "poll":{"type":"quiz","correct_option_ids":payload["correct_option_ids"],
                             "options":payload["options"],"explanation_entities":[{"type":"text_link"}]}}
         with patch.object(p,"telegram",telegram):p.publish("quiz",FRI,"fake","@test")
-        self.assertEqual([m for m,_ in calls],["getChat","sendPoll"])
+        self.assertEqual([m for m,_ in calls],["getChat","sendPoll","sendSticker"])
+    def test_multipart_separator_only_after_final_part(self):
+        calls=[]
+        def fake(token,method,payload):
+            calls.append(method)
+            if method=="getChat": return {"id":-100123,"type":"channel"}
+            if method=="sendSticker": return {"chat":{"id":-100123,"type":"channel"},"sticker":{"file_id":"fake"}}
+            return {"date":1800000000,"chat":{"id":-100123,"type":"channel"},
+                    "entities":[{"type":"blockquote"},{"type":"text_link"}]}
+        with patch.object(p,"telegram",fake),patch.object(p,"content_for",return_value=["first","second"]),patch.object(p.time,"sleep"):
+            p.publish("quran",FRI,"fake","@test")
+        self.assertEqual(calls,["getChat","sendMessage","sendMessage","sendSticker"])
+
+    def test_sticker_failure_does_not_repeat_content_or_block_other_channels(self):
+        calls=[]
+        def fake(token,method,payload):
+            calls.append((method,payload["chat_id"]))
+            if method=="getChat": return {"id":payload["chat_id"],"type":"channel"}
+            if method=="sendSticker": raise RuntimeError("unverified sticker")
+            return {"date":1800000000,"chat":{"id":payload["chat_id"],"type":"channel"},
+                    "entities":[{"type":"blockquote"},{"type":"text_link"}]}
+        with patch.object(p,"telegram",fake),patch.object(p,"content_for",return_value="message"),patch.object(p.time,"sleep"):
+            p.publish("dhikr",FRI,"fake","-1001,-1002")
+        self.assertEqual([x for x in calls if x[0].startswith("send")],
+                         [("sendMessage",-1001),("sendSticker",-1001),("sendMessage",-1002),("sendSticker",-1002)])
+
     def test_no_auto_retry(self):
         with patch.dict(p.os.environ,{"GITHUB_RUN_ATTEMPT":"2","POST_KIND":"dhikr","BOT_TOKEN":"fake"},clear=True),patch.object(p,"publish") as sent:
             with patch("sys.argv",["publish_content.py"]):

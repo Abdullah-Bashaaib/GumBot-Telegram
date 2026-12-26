@@ -7,6 +7,7 @@ from content import (quran_content, hadith_content, dhikr_content, friday_conten
                      quiz_payload, telegram, message_payloads, verify_delivery)
 
 YEMEN = timezone(timedelta(hours=3))
+STICKER_FILE_ID = "CAACAgQAAxkBAAFJ0dFqCNqgqqCjECNmTxnrb4BkgfqbQgACOQ4AAmzbwVJxfz2bNDpn8TsE"
 # Keep historical cron keys and their original advances for delayed runs.
 LEGACY_SCHEDULE = {
     "15 2 * * *": "morning",
@@ -100,6 +101,19 @@ def notify_admin(token, text):
         print("Admin error notification could not be delivered")
 
 
+def send_separator(token, channel):
+    """Send one separator after confirmed content; never re-send the content if it fails."""
+    try:
+        time.sleep(1.1)
+        sent = telegram(token, "sendSticker", {"chat_id": channel, "sticker": STICKER_FILE_ID})
+        chat = sent.get("chat", {})
+        if chat.get("type") != "channel" or chat.get("id") != channel or not sent.get("sticker", {}).get("file_id"):
+            raise RuntimeError("Unexpected sticker delivery")
+        print("Separator sticker delivered")
+    except (RuntimeError, ValueError, KeyError):
+        print("Separator sticker failed or was unverified; content already delivered, do not resend")
+
+
 def publish(kind, day, token, raw_ids):
     post = content_for(kind, day)
     if kind != "quiz":
@@ -139,6 +153,7 @@ def publish(kind, day, token, raw_ids):
             published_at = datetime.fromtimestamp(sent["date"], timezone.utc).astimezone(YEMEN)
             successful += 1
             print(f"Published {kind} to a channel at {published_at.isoformat()}")
+            send_separator(token, channel)
         except (RuntimeError, ValueError, KeyError):
             # Delivery may be ambiguous after a network error; never auto-resend.
             failed += 1

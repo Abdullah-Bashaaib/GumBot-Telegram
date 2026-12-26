@@ -7,26 +7,39 @@ from content import (quran_content, hadith_content, dhikr_content, friday_conten
                      quiz_payload, telegram, message_payloads, verify_delivery)
 
 YEMEN = timezone(timedelta(hours=3))
-# Keep the previous cron keys for old, delayed scheduled events.
+# Keep historical cron keys and their original advances for delayed runs.
 LEGACY_SCHEDULE = {
     "15 2 * * *": "morning",
     "35 9 * * *": "quran",
     "20 13 * * *": "dhikr",
     "35 16 * * 5": "quiz",
-}
-PREVIOUS_EXPERIMENT = {
     "45 19 * * *": "morning",
     "5 3 * * *": "quran",
     "50 6 * * *": "dhikr",
     "5 10 * * 5": "quiz",
+    "45 18 * * *": "morning",
 }
 SCHEDULE = {
-    "45 18 * * *": "morning",
+    "45 17 * * *": "morning",
     "5 2 * * *": "quran",
     "50 5 * * *": "dhikr",
     "5 9 * * 5": "quiz",
 }
-SCHEDULE_ADVANCE = timedelta(hours=7, minutes=30)
+SCHEDULE_ADVANCE_MINUTES = {
+    "15 2 * * *": 0,
+    "35 9 * * *": 0,
+    "20 13 * * *": 0,
+    "35 16 * * 5": 0,
+    "45 19 * * *": 390,
+    "5 3 * * *": 390,
+    "50 6 * * *": 390,
+    "5 10 * * 5": 390,
+    "45 18 * * *": 450,
+    "45 17 * * *": 510,
+    "5 2 * * *": 450,
+    "50 5 * * *": 450,
+    "5 9 * * 5": 450,
+}
 
 
 def scheduled_day(cron, now):
@@ -38,8 +51,7 @@ def scheduled_day(cron, now):
         slot -= timedelta(days=1)
     if weekday != "*":
         slot -= timedelta(days=(slot.weekday() - (int(weekday) - 1)) % 7)
-    advance = (SCHEDULE_ADVANCE if cron in SCHEDULE else
-               timedelta(hours=6, minutes=30) if cron in PREVIOUS_EXPERIMENT else timedelta())
+    advance = timedelta(minutes=SCHEDULE_ADVANCE_MINUTES[cron])
     return (slot + advance).astimezone(YEMEN).date()
 
 
@@ -138,7 +150,7 @@ def main():
         raise ValueError("--date is for dry-run only")
     now = datetime.now(YEMEN)
     cron = os.environ.get("POST_SCHEDULE", "")
-    scheduled_kind = SCHEDULE.get(cron) or PREVIOUS_EXPERIMENT.get(cron) or LEGACY_SCHEDULE.get(cron)
+    scheduled_kind = SCHEDULE.get(cron) or LEGACY_SCHEDULE.get(cron)
     day = args.date or (scheduled_day(cron, now) if scheduled_kind and not args.kind else now.date())
     kind = args.kind or scheduled_kind or os.environ.get("POST_KIND")
     if kind not in ("morning", "quran", "dhikr", "quiz", "friday", "hadith"):

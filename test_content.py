@@ -3,6 +3,7 @@ from unittest.mock import patch
 from datetime import date, datetime, timedelta, timezone
 import content as c
 import publish_content as p
+import weekly_quiz as w
 
 FRI = date(2026,12,25)
 SAT = date(2026,12,26)
@@ -152,12 +153,6 @@ class PublicationTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):p.publish("dhikr",FRI,"fake","@test")
             self.assertEqual(call.call_count,1)
         with self.assertRaises(ValueError):p.channel_ids("123")
-    def test_quiz_source(self):
-        for week in range(8):
-            q=c.quiz_payload(-100123,FRI + __import__("datetime").timedelta(weeks=week))
-            self.assertEqual(q["type"],"quiz");self.assertEqual(len(q["options"]),4)
-            self.assertIn(q["correct_option_ids"][0],range(4))
-            self.assertIn("<a href=",q["explanation"])
     def test_quiz_publishes_one_poll(self):
         calls=[]
         def telegram(token,method,payload):
@@ -167,7 +162,11 @@ class PublicationTest(unittest.TestCase):
             return {"date":1800000000,"chat":{"type":"channel","id":-1001},
                     "poll":{"type":"quiz","correct_option_ids":payload["correct_option_ids"],
                             "options":payload["options"],"explanation_entities":[{"type":"text_link"}]}}
-        with patch.object(p,"telegram",telegram):p.publish("quiz",FRI,"fake","@test")
+        record = {"version":1,"kind":"dhikr","day":FRI.isoformat(),
+                  "published_at":datetime(2026,12,25,10,0,tzinfo=w.YEMEN).isoformat(),
+                  "parts":[c.dhikr_content(FRI)]}
+        with patch.object(w,"load_history",return_value=[record]), patch.object(p,"telegram",telegram):
+            p.publish("quiz",FRI,"fake","@test")
         self.assertEqual([m for m,_ in calls],["getChat","sendPoll","sendSticker"])
     def test_multipart_separator_only_after_final_part(self):
         calls=[]

@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: admin-content-preview
@@ -36,6 +37,7 @@ jobs:
           python-version: '3.11'
       - name: إرسال المعاينة إلى الأدمن فقط
         env:
+          GH_TOKEN: ${{ github.token }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           ADMIN_ID: ${{ secrets.ADMIN_ID }}
           PREVIEW_KIND: ${{ inputs.kind || 'all' }}

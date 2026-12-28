@@ -2,7 +2,8 @@
 import os
 import time
 from content import (quran_content, hadith_content, dhikr_content, friday_content,
-                     quiz_payload, telegram, message_payloads, verify_delivery)
+                     telegram, message_payloads, verify_delivery)
+from weekly_quiz import weekly_quiz_payload
 
 
 def main():
@@ -20,7 +21,14 @@ def main():
     selected = list(available) if kind == "all" else (
         ["friday"] if kind == "weekly" else [] if kind == "quiz" else [kind])
     previews = [(key, message_payloads(admin_id, available[key](preview=True))) for key in selected]
-    quiz = quiz_payload(admin_id, preview=True) if kind in ("all", "weekly", "quiz") else None
+    quiz = None
+    if kind in ("all", "weekly", "quiz"):
+        try:
+            quiz = weekly_quiz_payload(admin_id, preview=True)
+        except ValueError:
+            if kind == "quiz":
+                raise
+            print("No eligible verified weekly posts for quiz preview")
 
     chat = telegram(token, "getChat", {"chat_id": admin_id})
     if chat.get("type") != "private" or chat.get("id") != admin_id:

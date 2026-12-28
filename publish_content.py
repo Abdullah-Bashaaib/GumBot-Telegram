@@ -4,7 +4,8 @@ import os
 import time
 from datetime import datetime, date, timedelta, timezone
 from content import (quran_content, hadith_content, dhikr_content, friday_content,
-                     quiz_payload, telegram, message_payloads, verify_delivery)
+                     telegram, message_payloads, verify_delivery)
+from weekly_quiz import weekly_quiz_payload, write_receipt
 
 YEMEN = timezone(timedelta(hours=3))
 STICKER_FILE_ID = "CAACAgQAAxkBAAFJ0dFqCNqgqqCjECNmTxnrb4BkgfqbQgACOQ4AAmzbwVJxfz2bNDpn8TsE"
@@ -81,7 +82,7 @@ def content_for(kind, day):
     builders = {"hadith": hadith_content, "quran": quran_content,
                 "dhikr": dhikr_content, "friday": friday_content}
     if kind == "quiz":
-        return quiz_payload(0, day)
+        return weekly_quiz_payload(0, day)
     return builders[kind](day)
 
 
@@ -136,6 +137,7 @@ def publish(kind, day, token, raw_ids):
             destinations.append(channel)
 
     successful, failed = 0, 0
+    confirmed_at = None
     for channel in destinations:
         delivered_parts = 0
         try:
@@ -143,6 +145,7 @@ def publish(kind, day, token, raw_ids):
                 payload = {**post, "chat_id": channel}
                 sent = telegram(token, "sendPoll", payload)
                 verify_delivery(sent, channel, "channel", payload)
+                last_sent = sent
             else:
                 payloads = message_payloads(channel, post)
                 first_sent = None
@@ -154,10 +157,13 @@ def publish(kind, day, token, raw_ids):
                     delivered_parts += 1
                     if first_sent is None:
                         first_sent = sent
+                last_sent = sent
                 sent = first_sent
                 if len(payloads) > 1:
                     print(f"Verified all {len(payloads)} related message parts")
             published_at = datetime.fromtimestamp(sent["date"], timezone.utc).astimezone(YEMEN)
+            last_at = datetime.fromtimestamp(last_sent["date"], timezone.utc).astimezone(YEMEN)
+            confirmed_at = max(confirmed_at, last_at) if confirmed_at else last_at
             successful += 1
             print(f"Published {kind} to a channel at {published_at.isoformat()}")
             send_separator(token, channel)
@@ -168,6 +174,8 @@ def publish(kind, day, token, raw_ids):
     print(f"Publication result: {successful} successful, {failed} failed")
     if failed:
         raise RuntimeError(f"Publication incomplete: {successful} successful, {failed} failed")
+    if confirmed_at is not None:
+        write_receipt(kind, day, confirmed_at, post)
 
 
 def main():

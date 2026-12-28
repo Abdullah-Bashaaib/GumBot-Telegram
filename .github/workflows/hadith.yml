@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: channel-content-publishing
@@ -40,9 +41,11 @@ jobs:
         with:
           python-version: '3.11'
       - name: اختبار المنطق دون نشر
-        run: python test_content.py
+        run: python -m unittest -v test_content test_weekly_quiz
       - name: نشر الموعظة المجدولة على القنوات
         env:
+          GH_TOKEN: ${{ github.token }}
+          QUIZ_RECEIPT_PATH: quiz-receipt.json
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHANNEL_IDS: ${{ secrets.CHANNEL_IDS }}
           ADMIN_ID: ${{ secrets.ADMIN_ID }}
@@ -55,3 +58,11 @@ jobs:
             exit 0
           fi
           python publish_content.py
+
+      - name: حفظ إيصال المحتوى للمسابقة الأسبوعية
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-receipt-${{ github.run_id }}
+          path: quiz-receipt.json
+          if-no-files-found: ignore
+          retention-days: 14

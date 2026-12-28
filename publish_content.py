@@ -23,11 +23,14 @@ LEGACY_SCHEDULE = {
     "5 2 * * *": "quran",
     "50 5 * * *": "dhikr",
     "5 9 * * 5": "quiz",
-}
-SCHEDULE = {
     "15 18 * * *": "morning",
     "35 1 * * *": "quran",
     "20 5 * * *": "dhikr",
+}
+SCHEDULE = {
+    "21 21 * * *": "quran",
+    "9 3 * * *": "morning",
+    "28 8 * * *": "dhikr",
     "35 8 * * 5": "quiz",
 }
 SCHEDULE_ADVANCE_MINUTES = {
@@ -48,6 +51,10 @@ SCHEDULE_ADVANCE_MINUTES = {
     "35 1 * * *": 480,
     "20 5 * * *": 480,
     "35 8 * * 5": 480,
+    # Selected from measured pre-start and delivery delays (28 Dec 2026).
+    "21 21 * * *": 399,
+    "9 3 * * *": 231,
+    "28 8 * * *": 392,
 }
 
 

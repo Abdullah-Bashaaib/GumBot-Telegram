@@ -3,9 +3,9 @@ name: نشر المحتوى الديني
 on:
   # Experimental advance per content type; GitHub scheduling delays vary.
   schedule:
-    - cron: '15 18 * * *'
-    - cron: '35 1 * * *'
-    - cron: '20 5 * * *'
+    - cron: '9 3 * * *'
+    - cron: '21 21 * * *'
+    - cron: '28 8 * * *'
     - cron: '35 8 * * 5'
   workflow_dispatch:
     inputs:

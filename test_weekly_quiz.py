@@ -42,7 +42,12 @@ def assert_payload(test, payload):
     test.assertLessEqual(len(payload["question"]), 300)
     test.assertTrue(all(0 < len(x) <= 100 for x in opts))
     test.assertIn("المصدر</a>", payload["explanation"])
-    test.assertIn("مراجعة الأسبوع", payload["question"])
+    test.assertIn("اختبر معلوماتك", payload["question"])
+    test.assertEqual(payload["description"], "اختر الإجابة الصحيحة.")
+    for text in (payload["question"], payload["description"], payload["explanation"]):
+        for hint in ("منشور", "نُشر", "من القناة", "مراجعة الأسبوع"):
+            test.assertNotIn(hint, text)
+    test.assertTrue(payload["explanation"].startswith("الإجابة الصحيحة: "))
     return opts[payload["correct_option_ids"][0]]
 
 
@@ -57,7 +62,7 @@ class WeeklyQuizTests(unittest.TestCase):
         payload = w.quiz_from_records(-1001, DAY, [r], now=NOW)
         answer = assert_payload(self, payload)
         self.assertIn(answer, w.plain(r["parts"][0]))
-        self.assertIn("2026-12-28", payload["explanation"])
+        self.assertNotIn("2026-12-28", payload["explanation"])
         self.assertIn(w.source_of(r["parts"][0]), payload["explanation"])
 
     def test_friday_note_is_eligible(self):
@@ -90,6 +95,26 @@ class WeeklyQuizTests(unittest.TestCase):
         r = receipt("hadith", MON, post)
         payload = w.quiz_from_records(-1001, DAY, [r], now=NOW)
         self.assertEqual(assert_payload(self, payload), "صحيح")
+
+    def test_all_question_styles_hide_publication_context(self):
+        dhikr = [receipt("dhikr", MON + timedelta(days=i)) for i in range(5)]
+        friday = [receipt("friday", DAY, c.friday_content(DAY))]
+        quran = [receipt("quran", MON, c.render_quran_part(
+            1, "الفاتحة", 1, 1, [{"aya": 1, "arabic_text": "آية تجريبية للاختبار",
+            "translation": "تفسير تجريبي للآية لغرض الاختبار"}], 1, 1, False))]
+        hadith = [receipt("hadith", MON, c.render_hadith({
+            "id": "123", "hadeeth": "نص حديث تجريبي", "grade": "صحيح",
+            "attribution": "متفق عليه", "explanation": "شرح تجريبي",
+            "reference": "مرجع تجريبي", "hints": ["فائدة تجريبية من الحديث للاختبار"]}, False))]
+        for group in (dhikr, friday, quran, hadith):
+            entries = w.questions(group)
+            self.assertTrue(entries)
+            for _, question, _, _, _, _, _ in entries:
+                for hint in ("منشور", "نُشر", "نفحة الجمعة", "مراجعة الأسبوع", "القناة"):
+                    self.assertNotIn(hint, question)
+        self.assertTrue(any("كم مرة" in row[1] for row in w.questions(dhikr)))
+        self.assertTrue(any("تفسير" in row[1] for row in w.questions(quran)))
+        self.assertTrue(any("فوائد" in row[1] for row in w.questions(hadith)))
 
     def test_ignores_outside_week_future_and_unpublished(self):
         old = receipt("dhikr", date(2026,12,25))

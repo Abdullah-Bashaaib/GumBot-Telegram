@@ -161,7 +161,7 @@ def questions(records):
                 for verse, number in re.findall(r"([^\n]+?) ﴿(\d+)﴾", blocks[0]):
                     verse = plain(verse)
                     if 5 <= len(verse) <= 160:
-                        entries.append((kind, f"في أي سورة وردت الآية المنشورة: ﴿{verse}﴾؟",
+                        entries.append((kind, f"في أي سورة وردت الآية: ﴿{verse}﴾؟",
                                         surah, [s for s in all_surahs if s != surah],
                                         source, record["day"], False))
                         explanation = re.search(
@@ -177,17 +177,17 @@ def questions(records):
                 title = plain(title.group(1))
                 answer = plain(blocks[0])
                 if 3 <= len(answer) <= 100:
-                    entries.append((kind, f"أي ذكر نُشر تحت عنوان «{title}»؟",
+                    entries.append((kind, f"ما الذكر الذي يوافق وصف «{title}»؟",
                                     answer, dhikr_choices, source, record["day"], True))
                 count = re.search(r"<b>العدد:</b>\s*(\d+)", part)
                 if count:
-                    entries.append((kind, f"كم مرة ورد في منشور ذكر «{title}»؟",
+                    entries.append((kind, f"كم مرة يُقال ذكر «{title}» وفق الحديث؟",
                                     count.group(1), ["1", "3", "10", "33", "70", "100"],
                                     source, record["day"], True))
             elif kind == "friday":
                 title = re.search(r"<b>نفحات الجمعة</b>.*?<b>(.*?)</b>", part, re.S)
                 if title:
-                    entries.append((kind, f"ما موضوع نفحة الجمعة التي ورد فيها «{excerpt(plain(blocks[0]))}»؟",
+                    entries.append((kind, f"ما الموضوع الرئيس لهذا الحديث: «{excerpt(plain(blocks[0]))}»؟",
                                     plain(title.group(1)), friday_titles,
                                     source, record["day"], True))
             elif kind == "hadith":
@@ -195,7 +195,7 @@ def questions(records):
                 match = re.search(r"<b>الحكم:</b>\s*(.*?)\s*•", part)
                 if match:
                     grade = plain(match.group(1))
-                    entries.append((kind, f"ما الحكم الذي ورد في منشور الحديث «{quote}»؟",
+                    entries.append((kind, f"ما درجة الحديث «{quote}»؟",
                                     grade, ["صحيح", "حسن", "صحيح لغيره", "حسن لغيره", "حسن صحيح"],
                                     source, record["day"], False))
                 match = re.search(r"<b>من فوائد الحديث</b>\s*(.*?)\s*📚", part, re.S)
@@ -208,8 +208,8 @@ def questions(records):
     # Use the exact wording from the posted interpretation/benefits; alternatives
     # are other published explanations, not invented religious assertions.
     for kind, pool, wording in (
-            ("quran", tafsirs, "أي تفسير ورد في المنشور للآية ﴿{}﴾؟"),
-            ("hadith", benefits, "أي فائدة وردت نصًا في منشور الحديث «{}»؟")):
+            ("quran", tafsirs, "أي تفسير يبيّن معنى الآية ﴿{}﴾؟"),
+            ("hadith", benefits, "أيّ مما يأتي من فوائد الحديث «{}»؟")):
         for clue, answer, source, day, part in pool:
             wrong = [other[1] for other in pool
                      if other[1] != answer and other[1] not in plain(part)]
@@ -242,13 +242,13 @@ def quiz_from_records(chat_id, day, records, preview=False, now=None):
     print(f"Weekly quiz selected from verified {kind} post dated {posted_day}")
     return {
         "chat_id": chat_id,
-        "question": "🧠 مراجعة الأسبوع | " + question,
-        "description": "من منشورات القناة لهذا الأسبوع." + (" (معاينة للأدمن)" if preview else ""),
+        "question": "🧠 اختبر معلوماتك | " + question,
+        "description": "اختر الإجابة الصحيحة." + (" (معاينة للأدمن)" if preview else ""),
         "options": [{"text": value} for value in choices],
         "type": "quiz",
         "correct_option_ids": [choices.index(answer)],
         "is_anonymous": True,
-        "explanation": f"من منشور {posted_day}: {escape(answer)}. <a href=\"{escape(source)}\">المصدر</a>",
+        "explanation": f"الإجابة الصحيحة: {escape(answer)}. <a href=\"{escape(source)}\">المصدر</a>",
         "explanation_parse_mode": "HTML",
     }
 

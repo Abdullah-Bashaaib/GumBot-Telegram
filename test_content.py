@@ -193,6 +193,40 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual([x for x in calls if x[0].startswith("send")],
                          [("sendMessage",-1001),("sendSticker",-1001),("sendMessage",-1002),("sendSticker",-1002)])
 
+    def test_read_only_api_retries_transient_errors(self):
+        import io
+        from urllib.error import URLError, HTTPError
+        url = "https://quranenc.com/example"
+        response = io.BytesIO(b'{"result": []}')
+        with patch.object(c, "urlopen", side_effect=[URLError("private detail"),
+                 HTTPError(url, 503, "unavailable", {}, None), response]) as call, patch.object(c.time, "sleep") as sleep:
+            self.assertEqual(c.request_json(url), {"result": []})
+            self.assertEqual(call.call_count, 3)
+            self.assertEqual([x.args[0] for x in sleep.call_args_list], [2, 5])
+
+    def test_permanent_http_error_not_retried(self):
+        from urllib.error import HTTPError
+        url = "https://quranenc.com/example"
+        with patch.object(c, "urlopen", side_effect=HTTPError(url, 404, "missing", {}, None)) as call:
+            with self.assertRaisesRegex(c.ApiRequestError, "QuranEnc: HTTP 404"):
+                c.request_json(url)
+            self.assertEqual(call.call_count, 1)
+
+    def test_telegram_get_chat_retries_but_send_never_retries(self):
+        import io
+        from urllib.error import URLError
+        token = "private-token"
+        with patch.object(c, "urlopen", side_effect=[URLError(token), io.BytesIO(b'{"ok": true, "result": {"type":"channel"}}')]) as call, patch.object(c.time, "sleep"):
+            self.assertEqual(c.telegram(token, "getChat", {"chat_id": -1}), {"type":"channel"})
+            self.assertEqual(call.call_count, 2)
+        with patch.object(c, "urlopen", side_effect=URLError(token)) as call, patch.object(c.time, "sleep") as sleep:
+            with self.assertRaises(c.ApiRequestError) as error:
+                c.telegram(token, "sendMessage", {"chat_id": -1, "text":"test"})
+            self.assertIn("Telegram sendMessage", str(error.exception))
+            self.assertNotIn(token, str(error.exception))
+            self.assertEqual(call.call_count, 1)
+            sleep.assert_not_called()
+
     def test_no_auto_retry(self):
         with patch.dict(p.os.environ,{"GITHUB_RUN_ATTEMPT":"2","POST_KIND":"dhikr","BOT_TOKEN":"fake"},clear=True),patch.object(p,"publish") as sent:
             with patch("sys.argv",["publish_content.py"]):

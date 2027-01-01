@@ -4,7 +4,7 @@ import os
 import time
 from datetime import datetime, date, timedelta, timezone
 from content import (quran_content, hadith_content, dhikr_content, friday_content,
-                     telegram, message_payloads, verify_delivery)
+                     telegram, message_payloads, verify_delivery, ApiRequestError)
 from weekly_quiz import weekly_quiz_payload, write_receipt
 
 YEMEN = timezone(timedelta(hours=3))
@@ -123,9 +123,11 @@ def send_separator(token, channel):
 
 
 def publish(kind, day, token, raw_ids):
+    print(f"Preparing {kind} content", flush=True)
     post = content_for(kind, day)
     if kind != "quiz":
         message_payloads(0, post)  # validate all parts before any channel writes
+    print("Content validated; checking channel destinations", flush=True)
     destinations = []
     for configured in channel_ids(raw_ids):
         key = int(configured) if configured.startswith("-") else configured
@@ -136,6 +138,7 @@ def publish(kind, day, token, raw_ids):
         if channel not in destinations:
             destinations.append(channel)
 
+    print(f"Channel preflight complete: {len(destinations)} destination(s); starting delivery", flush=True)
     successful, failed = 0, 0
     confirmed_at = None
     for channel in destinations:
@@ -167,10 +170,11 @@ def publish(kind, day, token, raw_ids):
             successful += 1
             print(f"Published {kind} to a channel at {published_at.isoformat()}")
             send_separator(token, channel)
-        except (RuntimeError, ValueError, KeyError):
+        except (RuntimeError, ValueError, KeyError) as error:
             # Delivery may be ambiguous after a network error; never auto-resend.
             failed += 1
-            print(f"Failed or unverified delivery for {kind}; verified parts: {delivered_parts}; inspect before retrying")
+            detail = str(error) if isinstance(error, ApiRequestError) else type(error).__name__
+            print(f"Failed or unverified delivery for {kind}; verified parts: {delivered_parts}; {detail}; inspect before retrying", flush=True)
     print(f"Publication result: {successful} successful, {failed} failed")
     if failed:
         raise RuntimeError(f"Publication incomplete: {successful} successful, {failed} failed")
@@ -212,6 +216,8 @@ def main():
     try:
         publish(kind, day, token, os.environ.get("CHANNEL_IDS", ""))
     except (ValueError, RuntimeError, KeyError) as error:
+        detail = str(error) if isinstance(error, ApiRequestError) else type(error).__name__
+        print(f"Publication error: {detail}", flush=True)
         run = os.environ.get("GITHUB_RUN_ID", "")
         run_url = f"https://github.com/Abdullah-Bashaaib/GumBot-Telegram/actions/runs/{run}" if run.isdigit() else ""
         notify_admin(token, f"⚠️ تعثر نشر {kind}. راجع سجل التشغيل قبل إعادة النشر.\n{run_url}")

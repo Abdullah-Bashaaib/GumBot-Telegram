@@ -1,10 +1,13 @@
 """Verified religious content, shared by admin previews and channel publishing."""
 import json
+import time
+from http.client import HTTPException
 from datetime import date
 from html import escape
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).parent
 EPOCH = date(2026, 12, 25)
@@ -13,20 +16,47 @@ HADITH_API = "https://hadeethenc.com/api/v1"
 ALLOWED_GRADES = {"صحيح", "حسن", "صحيح لغيره", "حسن لغيره", "حسن صحيح"}
 
 
-def request_json(url, payload=None):
+class ApiRequestError(RuntimeError):
+    """Safe API diagnostics: never include URLs, response bodies or credentials."""
+
+
+def request_json(url, payload=None, *, read_only=False, operation=None):
     headers = {"User-Agent": "GumBot-Telegram/1.0", "Accept": "application/json"}
     body = None
     if payload is not None:
         headers["Content-Type"] = "application/json"
         body = json.dumps(payload).encode("utf-8")
-    try:
-        with urlopen(Request(url, data=body, headers=headers), timeout=20) as response:
-            return json.load(response)
-    except HTTPError as error:
-        # Never include a Telegram URL (it contains the bot token).
-        raise RuntimeError(f"API returned HTTP {error.code}") from None
-    except (URLError, TimeoutError, ValueError):
-        raise RuntimeError("API connection or JSON response failed") from None
+    host = urlsplit(url).hostname
+    service = {"quranenc.com": "QuranEnc", "hadeethenc.com": "HadeethEnc",
+               "api.telegram.org": "Telegram"}.get(host, "API")
+    label = service + (f" {operation}" if operation else "")
+    # GET sources and Telegram getChat are safe to retry. Never retry a send:
+    # a response can be lost after Telegram has accepted the message.
+    attempts = 3 if payload is None or read_only else 1
+    for attempt in range(1, attempts + 1):
+        try:
+            with urlopen(Request(url, data=body, headers=headers), timeout=20) as response:
+                return json.load(response)
+        except HTTPError as error:
+            problem = f"HTTP {error.code}"
+            temporary = error.code in (408, 429, 500, 502, 503, 504)
+            delay = 2 if attempt == 1 else 5
+            retry_after = error.headers.get("Retry-After") if error.headers else None
+            if retry_after and retry_after.isdigit():
+                # Do not retry sooner than the server requests; fail if it
+                # would exceed our bounded retry budget.
+                if int(retry_after) > 30:
+                    temporary = False
+                else:
+                    delay = max(delay, int(retry_after))
+        except (OSError, HTTPException, ValueError):
+            problem = "connection or JSON response failed"
+            temporary, delay = True, 2 if attempt == 1 else 5
+        if temporary and attempt < attempts:
+            print(f"{label}: {problem}; retry {attempt + 1}/{attempts} in {delay}s", flush=True)
+            time.sleep(delay)
+            continue
+        raise ApiRequestError(f"{label}: {problem} (attempt {attempt}/{attempts})") from None
 
 
 def load_data(filename):
@@ -35,9 +65,10 @@ def load_data(filename):
 
 
 def telegram(token, method, payload):
-    result = request_json(f"https://api.telegram.org/bot{token}/{method}", payload)
-    if result.get("ok") is not True:
-        raise RuntimeError("Telegram rejected the request")
+    result = request_json(f"https://api.telegram.org/bot{token}/{method}", payload,
+                          read_only=(method == "getChat"), operation=method)
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        raise ApiRequestError(f"Telegram {method}: rejected or invalid response")
     return result["result"]
 
 
